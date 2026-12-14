@@ -47,6 +47,15 @@ def recall(scores, h1, h2):
     return {f"r@{k}": float((rank < k).float().mean()) for k in KS}
 
 
+def hubness(scores, k=10):
+    """How concentrated the top-k lists are: share of all top-k slots taken by
+    the 10 most frequent documents, and the number of distinct documents seen."""
+    top = scores.topk(k, dim=1).indices.flatten()
+    counts = torch.bincount(top, minlength=scores.shape[1])
+    return {"top10_docs_share": float(counts.topk(10).values.sum() / len(top)),
+            "distinct": int((counts > 0).sum()), "slots": len(top)}
+
+
 def evaluate(dev, model=None):
     E = torch.tensor(dev["E"], dtype=torch.float32)
     Q = torch.tensor(dev["Q"], dtype=torch.float32)
@@ -60,7 +69,15 @@ def evaluate(dev, model=None):
         out["sum"] = recall(F.normalize(Q + P1, dim=-1) @ E.T, h1, h2)
     else:
         with torch.no_grad():
-            out["predictor"] = recall(model(Q, P1) @ E.T, h1, h2)
+            Z = model(Q, P1)
+            out["predictor"] = recall(Z @ E.T, h1, h2)
+            out["cos_to_target"] = float((Z * E[h2]).sum(1).mean())
+            out["hubs"] = hubness(Z @ E.T)
+    if model is None:
+        out["cos_to_target"] = {"question": float((Q * E[h2]).sum(1).mean()),
+                                "sum": float((F.normalize(Q + P1, dim=-1) * E[h2]).sum(1).mean())}
+        out["hubs"] = {"question": hubness(Q @ E.T), "requery": hubness(R @ E.T),
+                       "sum": hubness(F.normalize(Q + P1, dim=-1) @ E.T)}
     # hop-1 accuracy of the question alone, so end-to-end numbers can be read
     top1 = (Q @ E.T).argmax(1)
     out["hop1_top1"] = float((top1 == h1).float().mean())
