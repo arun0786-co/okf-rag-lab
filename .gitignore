@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+cache/
+bundles/
+journal/
+**/journal.tex
+**/journal.pdf
+*.aux
+*.log
+*.out
+*.toc
