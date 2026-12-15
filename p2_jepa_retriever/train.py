@@ -33,9 +33,20 @@ class Predictor(nn.Module):
         return F.normalize(q + p + self.mlp(torch.cat([q, p, q * p], -1)), dim=-1)
 
 
+CENTER = False
+
+
 def load(split):
+    """With CENTER, subtract the split's mean page vector from every vector and
+    re-normalise (a standard fix for hubs); all methods then use that space."""
     z = np.load(f"data/p2/{split}.npz", allow_pickle=True)
-    return {k: z[k] for k in z.files}
+    d = {k: z[k] for k in z.files}
+    if CENTER:
+        mu = d["E"].astype(np.float32).mean(0)
+        for k in ("E", "Q", "R"):
+            x = d[k].astype(np.float32) - mu
+            d[k] = x / np.linalg.norm(x, axis=1, keepdims=True)
+    return d
 
 
 def recall(scores, h1, h2):
@@ -92,13 +103,17 @@ def main():
     ap.add_argument("--bs", type=int, default=512)
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--tau", type=float, default=0.05)
+    ap.add_argument("--center", action="store_true")
     a = ap.parse_args()
+    global CENTER
+    CENTER = a.center
+    tag = "_c" if a.center else ""
     os.makedirs("results/p2", exist_ok=True)
     dev = load("dev")
     if a.loss == "none":
         res = evaluate(dev)
         print(json.dumps(res, indent=1))
-        json.dump(res, open("results/p2/baselines.json", "w"), indent=1)
+        json.dump(res, open(f"results/p2/baselines{tag}.json", "w"), indent=1)
         return
     torch.manual_seed(a.seed)
     tr = load("train")
@@ -134,7 +149,7 @@ def main():
     res = evaluate(dev, model)
     res.update(loss=a.loss, seed=a.seed, epochs=a.epochs, train_loss=log, n_train=n, n_dev=len(dev["Q"]))
     print(json.dumps({k: v for k, v in res.items() if k != "train_loss"}, indent=1))
-    json.dump(res, open(f"results/p2/{a.loss}_s{a.seed}.json", "w"), indent=1)
+    json.dump(res, open(f"results/p2/{a.loss}_s{a.seed}{tag}.json", "w"), indent=1)
 
 
 if __name__ == "__main__":
