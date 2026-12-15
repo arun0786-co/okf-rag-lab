@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from okflab import compile as okc  # noqa: E402
@@ -26,7 +27,7 @@ def summary(rows):
     return {"n": n, "em": sum(r["em"] for r in rows) / n, "f1": sum(r["f1"] for r in rows) / n,
             "gold_recall": rec, "both_gold": both, "in_tok": sum(r["in"] for r in rows) / n,
             "out_tok": sum(r["out"] for r in rows) / n, "calls": sum(r["calls"] for r in rows) / n,
-            "sec": sum(r["sec"] for r in rows) / n}
+            "sec": sum(r["sec"] for r in rows) / n, "overflow": sum(bool(r.get("overflow")) for r in rows)}
 
 
 def main():
@@ -37,6 +38,7 @@ def main():
     ap.add_argument("--k", type=int, default=5)
     ap.add_argument("--steps", type=int, default=8)
     ap.add_argument("--tag", default=None)
+    ap.add_argument("--workers", type=int, default=1)
     a = ap.parse_args()
     llm = LLM()
     tag = a.tag or f"n{a.n}_s{a.seed}_{llm.model.replace('/', '_').replace(':', '_')}"
@@ -56,7 +58,7 @@ def main():
         else:
             mode = method[len("okf-"):]
             bdir = f"bundles/{tag}/{mode}"
-            stats, _ = okc.build(corpus, bdir, mode=mode, llm=llm, lead=lead)
+            stats, _ = okc.build(corpus, bdir, mode=mode, llm=llm, lead=lead, workers=a.workers)
             errs = okf.check(bdir)
             assert not errs, errs[:5]
             json.dump(stats, open(f"{out}/compile_{mode}.json", "w"), indent=1)
@@ -64,16 +66,19 @@ def main():
             bundle = okf.Bundle(bdir)
             _, root = okf.parse(open(f"{bdir}/index.md").read())
             walker = Walker(bundle, root.strip())
-        rows = []
+        def one(q):
+            if method in ("closed", "bm25", "dense"):
+                r = rag(llm, ret, titles, corpus, q["question"], k=a.k)
+            else:
+                r = walker.run(llm, q["question"], steps=a.steps)
+            r.update(id=q["id"], q=q["question"], gold_answer=q["answer"], gold=q["gold"], qtype=q["type"],
+                     em=em(r["pred"], q["answer"]), f1=f1(r["pred"], q["answer"]))
+            return r
+
+        with ThreadPoolExecutor(a.workers) as ex:
+            rows = list(ex.map(one, qs))
         with open(f"{out}/{method}.jsonl", "w") as f:
-            for q in qs:
-                if method in ("closed", "bm25", "dense"):
-                    r = rag(llm, ret, titles, corpus, q["question"], k=a.k)
-                else:
-                    r = walker.run(llm, q["question"], steps=a.steps)
-                r.update(id=q["id"], q=q["question"], gold_answer=q["answer"], gold=q["gold"], qtype=q["type"],
-                         em=em(r["pred"], q["answer"]), f1=f1(r["pred"], q["answer"]))
-                rows.append(r)
+            for r in rows:
                 f.write(json.dumps(r) + "\n")
         s = summary(rows)
         s["wall"] = round(time.time() - t0, 1)

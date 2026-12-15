@@ -2,6 +2,8 @@
 import json
 import re
 
+import httpx
+
 from .retrieve import BM25
 
 ANSWER = """Answer the question using the passages below.
@@ -60,11 +62,15 @@ class Walker:
     def run(self, llm, q, steps=8):
         msgs = [{"role": "user", "content": AGENT.format(steps=steps, root=self.root, q=q)}]
         seen, tin, tout, sec, calls = [], 0, 0, 0.0, 0
-        pred = ""
+        pred, overflow = "", False
         for i in range(steps + 1):
             if i == steps:
                 msgs.append({"role": "user", "content": 'No actions left. Reply {"action": "answer", "text": "..."} now.'})
-            out, u = llm.chat(msgs, max_tokens=120)
+            try:
+                out, u = llm.chat(msgs, max_tokens=120)
+            except httpx.HTTPStatusError:      # conversation longer than the server's context
+                overflow = True
+                break
             tin, tout, sec, calls = tin + u["in"], tout + u["out"], sec + u["sec"], calls + 1
             msgs.append({"role": "assistant", "content": out})
             m = re.search(r"\{.*?\}", out, re.S)
@@ -90,4 +96,4 @@ class Walker:
                 obs = "Reply with one JSON object as described."
             msgs.append({"role": "user", "content": obs})
         return {"pred": pred, "seen": [self.title(p) for p in seen], "in": tin, "out": tout,
-                "calls": calls, "sec": sec, "trace": msgs[1:]}
+                "calls": calls, "sec": sec, "overflow": overflow, "trace": msgs[1:]}
