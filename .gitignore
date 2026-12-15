@@ -12,3 +12,5 @@ journal/
 *.out
 *.toc
 .bridge/
+.ada/
+.adaignore
