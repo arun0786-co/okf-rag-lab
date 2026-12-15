@@ -18,12 +18,16 @@ pip install -q --timeout 120 --retries 10 -U pip cmake ninja
 pip install -q --timeout 120 --retries 10 torch --index-url https://download.pytorch.org/whl/cpu
 pip install -q --timeout 120 --retries 10 pyyaml numpy pyarrow httpx sentence-transformers pytest
 cd $B
-[ -d llama.cpp ] || git clone --depth 1 https://github.com/ggml-org/llama.cpp
-cd llama.cpp && git log -1 --format='llama.cpp %H %cd'
+# source sent from the Mac (ada's git clone drops on this network)
+[ -f llama.cpp/CMakeLists.txt ] || { rm -rf llama.cpp; tar xzf $B/llama.cpp.tar.gz; }
+cd llama.cpp && echo "llama.cpp $(cat COMMIT)"
 cmake -B build -G Ninja -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=61 -DLLAMA_CURL=OFF
 cmake --build build --target llama-server -j 8
 M=$B/models/Qwen3-8B-Q4_K_M.gguf
-[ -s $M ] || curl -sSL -o $M https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf
+for i in $(seq 1 30); do
+  curl -sSL -C - --retry 5 --retry-all-errors -o $M https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf && break
+  sleep 10
+done
 sha256sum $M
 cd $HOME/okf-rag-lab && PYTHONPATH=. python -m pytest -q tests
 echo SETUP-OK
