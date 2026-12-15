@@ -10,6 +10,7 @@ Three modes:
 """
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 import re
 import shutil
 
@@ -69,7 +70,7 @@ def ask(llm, title, text, cands):
             "facts": facts, "ok": bool(facts)}, usage
 
 
-def build(corpus, out, mode="plain", llm=None, ncand=8, name="hotpot", lead=None):
+def build(corpus, out, mode="plain", llm=None, ncand=8, name="hotpot", lead=None, workers=1):
     """Write the bundle to `out`. Returns stats (LLM tokens, failed parses, links).
 
     lead: optional {title: first sentence}, used as the description in plain mode
@@ -85,18 +86,22 @@ def build(corpus, out, mode="plain", llm=None, ncand=8, name="hotpot", lead=None
             info[t] = {"type": "article", "description": lead[t], "facts": None}
     else:
         bm = BM25(titles)
+        allc = {}
         for t in titles:
             cands = mentions(corpus[t], titles, t)
             for i in bm.search(corpus[t], k=ncand * 2):
                 if titles[i] != t and titles[i] not in cands:
                     cands.append(titles[i])
-            r, u = ask(llm, t, corpus[t], cands[:ncand])
+            allc[t] = cands[:ncand]
+        with ThreadPoolExecutor(workers) as ex:
+            replies = list(ex.map(lambda t: ask(llm, t, corpus[t], allc[t]), titles))
+        for t, (r, u) in zip(titles, replies):
             for k in ("in", "out", "sec"):
                 stats[k] += u[k]
             if not r["ok"]:
                 stats["failed"] += 1
                 r = {"type": "other", "description": lead[t], "facts": [corpus[t]]}
-            r["cands"] = cands[:ncand]
+            r["cands"] = allc[t]
             info[t] = r
     used, path = set(), {}
     for t in titles:
