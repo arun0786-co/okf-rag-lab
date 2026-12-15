@@ -9,7 +9,7 @@ OKF stores knowledge as a folder of Markdown pages with YAML frontmatter and lin
 | 1 `p1_okf_vs_rag` | Does an agent reading an OKF wiki answer better than RAG? | 500-question run done |
 | 2 `p2_jepa_retriever` | Predicting the next page to read: JEPA-style regression or contrastive loss? | done |
 | 3 `p3_wiki_upkeep` | When a page is added, which existing pages should link to it? | done |
-| 4 `p4_video_next` | Can V-JEPA 2's predictor find the next step of a cooking video? | running |
+| 4 `p4_video_next` | Can V-JEPA 2's predictor find the next step of a cooking video? | done |
 | 5 `p5_cost_model` | What do search and agent tokens cost, predicted vs measured? | done |
 
 ## 1. OKF wiki vs RAG
@@ -70,6 +70,25 @@ When a new page arrives, which of the 66,581 existing pages should link to it? T
 
 Recompiling the top 10 pages finds the page that should link 78% of the time, at 10 model calls instead of 66,581.
 
+## 4. Next step of a cooking video with V-JEPA 2
+
+YouCook2 validation has 3,178 step clips from 414 recipe videos, giving 2,764 (step, next step) pairs. One clip couldn't be decoded. The task: given step k, find step k+1. Two methods compete:
+
+- **Encoder:** compare the pooled features of the last 16 frames of step k with the first 16 frames of every candidate.
+- **Predictor:** compare V-JEPA 2's own predictor's guess of the following 16 frames with those same candidate features.
+
+The encoder only ever sees the context clip.
+
+| method | R@1, all clips | top-1 within the video |
+|---|---|---|
+| end of step k vs start of candidate (encoder) | **0.316** | 0.409 |
+| V-JEPA 2 predictor's guess vs start of candidate | 0.305 | **0.414** |
+| start vs start (no notion of order) | 0.202 | 0.295 |
+| step sentences (annotations, reference) | 0.014 | 0.249 |
+| chance | | 0.150 |
+
+The predictor is no better than the encoder. Over all clips it trails by 1.1 points (p = 0.067), and within a video it is ahead by 0.5 points (p = 0.42). The predicted window covers about 2 s past the end of the step, while the next step starts a median of 4 s later.
+
 ## 5. Cost model
 
 Search time can be predicted from smaller corpora:
@@ -116,3 +135,4 @@ Model calls are cached in `cache/llm.sqlite`, keyed by model, messages and token
 - **Agent:** an 8B model with 8 actions. A stronger agent might use the links more.
 - **Project 1 cache:** the closed-book, BM25 and dense answers come from the cache of an earlier attempt with the same model. One of those attempts ran on the CPU after CUDA failed on a node.
 - **Projects 2 and 3:** the encoder is frozen, so these results say nothing about JEPA as a way to train the encoder itself.
+- **Project 4:** the comparison uses pooled features and a single 2-second prediction window.
