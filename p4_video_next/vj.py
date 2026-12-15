@@ -18,6 +18,8 @@ def frames(path, where):
     """FRAMES frames at STRIDE from the start ('head') or the end ('tail') of a video."""
     with av.open(path) as c:
         imgs = [f.to_ndarray(format="rgb24") for f in c.decode(video=0)]
+    if not imgs:
+        raise ValueError(f"no decodable frames in {path}")
     need = FRAMES * STRIDE
     if len(imgs) < need:
         idx = np.linspace(0, len(imgs) - 1, FRAMES).round().astype(int)

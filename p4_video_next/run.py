@@ -65,7 +65,11 @@ def extract():
         with tempfile.NamedTemporaryFile(suffix=".mp4") as tmp:
             tmp.write(z.read(names[fn]))
             tmp.flush()
-            head, tail = frames(tmp.name, "head"), frames(tmp.name, "tail")
+            try:
+                head, tail = frames(tmp.name, "head"), frames(tmp.name, "tail")
+            except ValueError:
+                missing.append(r["id"])
+                continue
         E = v.encode([head, tail])
         P = v.predict_next(E[1:2])
         done[r["id"]] = {"head": E[0].mean(0).float().cpu().numpy(), "tail": E[1].mean(0).float().cpu().numpy(),
@@ -78,7 +82,8 @@ def extract():
 
 
 def recall(S, q, t, k=(1, 5, 10)):
-    S = S.clone()
+    """Rows of S for the query clips q; the query itself is excluded from its ranking."""
+    S = S[q].clone()
     S[torch.arange(len(q)), q] = -1e9
     rank = (S > S[torch.arange(len(t)), t].unsqueeze(1)).sum(1)
     return {f"r@{x}": float((rank < x).float().mean()) for x in k}
