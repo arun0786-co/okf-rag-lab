@@ -6,6 +6,7 @@ dependencies = ["pyyaml", "numpy", "pyarrow", "httpx"]
 
 [project.optional-dependencies]
 dense = ["sentence-transformers"]
+video = ["av", "torchvision", "pillow"]
 dev = ["pytest"]
 
 [build-system]
