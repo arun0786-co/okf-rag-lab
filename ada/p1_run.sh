@@ -13,7 +13,7 @@ set -e
 module load u22/cuda/12.4
 B=$HOME/okf
 source $B/venv/bin/activate
-N=${N:-500}
+N=${1:-500}
 URLS=""
 for g in 0 1 2 3; do
   CUDA_VISIBLE_DEVICES=$g $B/llama.cpp/build/bin/llama-server -m $B/models/Qwen3-8B-Q4_K_M.gguf \
