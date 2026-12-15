@@ -1,0 +1,23 @@
+{
+ "fit_on": "okf-plain",
+ "P": 97.84939510024951,
+ "m": 322.36895460662913,
+ "okf-plain": {
+  "mean_meas": 4365.876,
+  "mean_pred": 4361.12868648131,
+  "err_pct_of_mean": -0.10873679231132846,
+  "median_abs_err_pct": 10.62889078848239
+ },
+ "okf-llm": {
+  "mean_meas": 4177.694,
+  "mean_pred": 4281.0431284872775,
+  "err_pct_of_mean": 2.473831939038069,
+  "median_abs_err_pct": 12.711193721144914
+ },
+ "okf-llm+src": {
+  "mean_meas": 4363.472,
+  "mean_pred": 4211.757283523916,
+  "err_pct_of_mean": -3.476926550143638,
+  "median_abs_err_pct": 13.712820737174972
+ }
+}
