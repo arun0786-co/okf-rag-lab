@@ -14,9 +14,9 @@ B=$HOME/okf
 mkdir -p $B/models
 [ -d $B/venv ] || python3 -m venv $B/venv
 source $B/venv/bin/activate
-pip install -q -U pip cmake ninja
-pip install -q torch --index-url https://download.pytorch.org/whl/cpu
-pip install -q pyyaml numpy pyarrow httpx sentence-transformers pytest
+pip install -q --timeout 120 --retries 10 -U pip cmake ninja
+pip install -q --timeout 120 --retries 10 torch --index-url https://download.pytorch.org/whl/cpu
+pip install -q --timeout 120 --retries 10 pyyaml numpy pyarrow httpx sentence-transformers pytest
 cd $B
 [ -d llama.cpp ] || git clone --depth 1 https://github.com/ggml-org/llama.cpp
 cd llama.cpp && git log -1 --format='llama.cpp %H %cd'
