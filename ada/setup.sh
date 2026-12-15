@@ -20,6 +20,8 @@ pip install -q --timeout 120 --retries 10 pyyaml numpy pyarrow httpx sentence-tr
 cd $B
 # source sent from the Mac (ada's git clone drops on this network)
 [ -f llama.cpp/CMakeLists.txt ] || { rm -rf llama.cpp; tar xzf $B/llama.cpp.tar.gz; }
+# macOS tar metadata files (._x.cu) break the CUDA glob; drop them and any build that saw them
+if find llama.cpp -name '._*' | grep -q .; then find llama.cpp -name '._*' -delete; rm -rf llama.cpp/build; fi
 cd llama.cpp && echo "llama.cpp $(cat COMMIT)"
 cmake -B build -G Ninja -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=61 -DLLAMA_CURL=OFF
 cmake --build build --target llama-server -j 8
